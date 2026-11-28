@@ -3,6 +3,7 @@ from requests import Session
 from requests import RequestException
 from requests import HTTPError
 from typing import Dict
+from urllib.parse import quote
 from simplejson.errors import JSONDecodeError
 
 class ErieConnect(object):
@@ -37,7 +38,9 @@ class ErieConnect(object):
     
     def login(self):
         """Login to Erie Connect using provided username and password and get authorization token"""
-        response = self._post('auth/sign_in', data={'email': self._username, 'password' : self._password})
+        # Never retry sign-in on 401: wrong credentials would loop forever.
+        response = self._post('auth/sign_in', data={'email': self._username, 'password' : self._password},
+                              retry_once=False)
         self._debuglog(str(response))
         self._auth = ErieConnect.Auth(access_token=response.headers["Access-Token"],
                                       client=response.headers["Client"],
@@ -167,13 +170,13 @@ class ErieConnect(object):
             self._debuglog("API: " + api)
             return response
         except HTTPError as exception:
-            if exception.response.status_code == 401 and retry_once:
-                self._debuglog("Retry after 401")
-                try:
-                    response = self._request(request_method, api, path, params, False)
-                    return response
-                except (RequestException, JSONDecodeError) as exception:
-                    raise exception                    
+            status = exception.response.status_code if exception.response is not None else None
+            if status != 401 or not retry_once:
+                raise
+            # The access token expired or was revoked: sign in again, then retry once.
+            self._debuglog("Signing in again after 401")
+            self.login()
+            return self._request(request_method, api, path, params, retry_once=False, **kwargs)
 
     def _execute_request(self, method, url, params, **kwargs):
         """Function to execute and handle a request"""
@@ -232,13 +235,3 @@ class ErieConnect(object):
         """Outputs message if debug mode is enabled."""
         if self._debugmode:
             print("DEBUG: " + message)
-
-
-if __name__ == "__main__":
-    client = ErieConnect('foo@bar', 'passwd')
-    client.login()
-    client.dashboard()
-    client.flow()
-    client.settings()
-    client.features()
-    client.logout()
