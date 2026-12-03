@@ -32,7 +32,6 @@ class ErieConnect(object):
         self._base_url = "https://connectmysoftenerapi.pentair.eu/api/erieapp/"
         self._api = "v1"
         self._session = Session()
-        self._session.verify = False
         self._debugmode = False
     
     def login(self):

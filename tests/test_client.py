@@ -22,5 +22,11 @@ class ErieConnectTestCase(unittest.TestCase):
         assert True == client.is_logged_in
         assert False == client.is_device_selected
        
+    def test_session_verifies_tls_certificates(self):
+        client = ErieConnect('foo', 'bar')
+
+        assert client._session.verify is True
+
+
 if __name__ == '__main__':
     unittest.main()
